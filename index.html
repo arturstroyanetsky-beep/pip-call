@@ -79,11 +79,28 @@ html,body{height:100%;background:#000;color:#fff;overflow:hidden;
 @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(52,199,89,.6)}70%{box-shadow:0 0 0 18px rgba(52,199,89,0)}100%{box-shadow:0 0 0 0 rgba(52,199,89,0)}}
 #err{font-size:14px;color:#ffd4cf;max-width:34ch;min-height:1.2em;margin-top:14px}
 #err button{margin-top:10px;background:rgba(255,255,255,.18);color:#fff;border:0;border-radius:14px;padding:10px 16px;font:inherit;cursor:pointer}
-#a2hs{position:absolute;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 14px);margin:0 auto;max-width:420px;
-  padding:12px 14px;border-radius:16px;font-size:13.5px;line-height:1.35;text-align:left;color:rgba(255,255,255,.88);
-  background:rgba(40,40,44,.7);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);display:flex;gap:10px;align-items:flex-start}
-#a2hs svg{flex:none;width:20px;height:20px;margin-top:1px}
-#a2hs button{margin-left:auto;flex:none;background:none;border:0;color:rgba(255,255,255,.6);font:inherit;font-size:18px;line-height:1;cursor:pointer;padding:0 2px}
+/* parent setup page (opened in a browser, before the call) */
+#prep{position:absolute;inset:0;z-index:12;overflow-y:auto;-webkit-overflow-scrolling:touch;user-select:text;-webkit-user-select:text}
+#prep .bg{position:fixed;inset:-40px;background:url(poster.jpg) center/cover;filter:blur(36px) brightness(.32);z-index:-1}
+.pw{max-width:460px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 28px) 18px calc(env(safe-area-inset-bottom) + 40px)}
+.ph{display:flex;align-items:center;gap:14px;margin-bottom:20px}
+.ph .big{width:64px;height:64px;flex:none;border-radius:50%;background:url(icon-512.png) center/cover;box-shadow:0 6px 20px rgba(0,0,0,.5)}
+.ph h1{font-size:26px;font-weight:700;letter-spacing:-.01em;line-height:1.1}
+.ph p{font-size:14px;color:rgba(255,255,255,.7);margin-top:4px}
+.step{display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;padding:16px;margin-top:10px;border-radius:20px;
+  background:rgba(44,44,48,.66);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+.step .n{width:30px;height:30px;border-radius:50%;background:#34c759;color:#fff;display:grid;place-items:center;font-weight:700;font-size:15px}
+.step.warn .n{background:#ff9f0a}
+.step h2{font-size:17px;font-weight:600;margin-bottom:4px}
+.step p,.step li{font-size:15px;line-height:1.4;color:rgba(255,255,255,.82)}
+.step ol{margin:6px 0 0;padding-left:20px}.step li{margin:3px 0}
+.step q{display:block;margin-top:8px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.08);font-style:italic;color:#fff;quotes:none}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border-radius:7px;background:rgba(255,255,255,.16);color:#fff;font-weight:600;white-space:nowrap}
+.chip svg{width:14px;height:14px}
+.pb{display:block;width:100%;margin-top:18px;padding:16px;border:0;border-radius:16px;background:#34c759;color:#fff;font:inherit;font-size:17px;font-weight:600;cursor:pointer}
+.pb.sec{background:rgba(255,255,255,.16)}
+.alt{display:block;margin:18px auto 0;background:none;border:0;color:rgba(255,255,255,.55);font:inherit;font-size:14px;text-decoration:underline;cursor:pointer}
+.pb:focus-visible,.alt:focus-visible{outline:3px solid #0a84ff;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){#self{transition:none}#bigGo span{animation:none}}
 </style>
 </head>
@@ -121,6 +138,53 @@ html,body{height:100%;background:#000;color:#fff;overflow:hidden;
     <div id="st">FaceTime Video…</div>
   </div>
 
+  <section id="prep" hidden>
+    <div class="bg"></div>
+    <div class="pw">
+      <div class="ph"><div class="big"></div><div><h1>Before you call Pip</h1><p>A 1-minute setup for parents. Keep this screen away from your child.</p></div></div>
+
+      <div class="step warn" id="sInApp" hidden><div class="n">!</div><div>
+        <h2>Open this link in Safari first</h2>
+        <p>You opened it inside another app. Tap <span class="chip">•••</span> or the compass, then <b>Open in Safari</b> (or <b>Open in Browser</b>). Otherwise the camera may not work.</p>
+        <button class="pb sec" id="copyLink">Copy link</button>
+      </div></div>
+
+      <div class="step" id="sHome"><div class="n">1</div><div>
+        <h2>Add Pip to your Home Screen</h2>
+        <p>This makes the call open full screen, with no browser bars, just like a real FaceTime call.</p>
+        <ol>
+          <li>In Safari tap <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M8 7l4-4 4 4"/><path d="M6 11H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-1"/></svg> Share</span> (on newer iPhones it is under <span class="chip">•••</span>).</li>
+          <li>Scroll down and tap <b>Add to Home Screen</b>.</li>
+          <li>Tap <b>Add</b>. A <b>Pip</b> icon appears on your Home Screen.</li>
+        </ol>
+      </div></div>
+      <div class="step" id="sAndroid" hidden><div class="n">1</div><div>
+        <h2>Nothing to install</h2>
+        <p>The call switches to full screen by itself when your child taps the green button.</p>
+      </div></div>
+
+      <div class="step"><div class="n" data-n>2</div><div>
+        <h2>Turn the sound all the way up</h2>
+        <p>Press the volume button up to the max and switch <b>Silent mode off</b>. Pip talks softly, he is calling in secret, and a quiet phone ruins the magic.</p>
+      </div></div>
+
+      <div class="step"><div class="n" data-n>3</div><div>
+        <h2>Prepare your child</h2>
+        <p>Say something like:</p>
+        <q>We're going to call Pip the elf at the North Pole. It's a secret, and he is very busy. Be polite, listen to him carefully, and don't ask too many questions.</q>
+        <p style="margin-top:8px">Pip's call is a short recorded message, so this keeps your child calm and listening instead of waiting for answers.</p>
+      </div></div>
+
+      <div class="step"><div class="n" data-n>4</div><div>
+        <h2 id="s4h">Start the call</h2>
+        <p id="s4p">Open <b>Pip</b> from your Home Screen, hand the phone to your child and let them tap the green FaceTime button. Allow the camera when asked.</p>
+      </div></div>
+
+      <button class="pb" id="goCall" hidden>I'm ready, open the call</button>
+      <button class="alt" id="goHere">Start the call here instead (browser bars will show)</button>
+    </div>
+  </section>
+
   <section class="screen" id="start">
     <div class="bg"></div>
     <div class="big"></div>
@@ -130,11 +194,6 @@ html,body{height:100%;background:#000;color:#fff;overflow:hidden;
       <button class="go" id="bigGo"><span><svg viewBox="0 0 24 24" fill="#fff"><path d="M2.5 7h11a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 0 14.5v-5A2.5 2.5 0 0 1 2.5 7zM17.5 10.5l4.5-2.8c.5-.3 1 .1 1 .6v7.4c0 .5-.5.9-1 .6l-4.5-2.8z"/></svg></span>FaceTime</button>
     </div>
     <div id="err"></div>
-    <div id="a2hs" hidden>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M8 7l4-4 4 4"/><path d="M6 11H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-1"/></svg>
-      <span><b>Parents:</b> for a full-screen call with no browser bars, tap Share, then <b>Add to Home Screen</b>, and open Pip from the home screen.</span>
-      <button id="a2hsX" aria-label="Hide tip">×</button>
-    </div>
   </section>
 
   <section class="screen" id="ended" hidden>
@@ -211,11 +270,25 @@ function goFull(){
 }
 $('bigGo').addEventListener('click', () => { goFull(); start(true); });
 const standalone = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || navigator.standalone === true;
-const iOS = /iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1 && innerWidth < 900);
-let hideTip = false; try { hideTip = localStorage.getItem('pip-a2hs') === '1'; } catch (e) {}
-if (iOS && !standalone && !inApp && !hideTip) $('a2hs').hidden = false;
-$('a2hsX').addEventListener('click', () => { $('a2hs').hidden = true; try { localStorage.setItem('pip-a2hs', '1'); } catch (e) {} });
-if (inApp) $('err').textContent = 'Tip: for the camera, open this link in Safari or Chrome.';
+const iOS = /iPhone|iPod|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+// In a browser the parent sees the setup page first; the call itself starts from the Home Screen icon (iPhone)
+// or full screen after "I'm ready" (Android, computer). ?call skips the setup page.
+if (!standalone && !q.has('call')) {
+  $('prep').hidden = false; $('start').hidden = true;
+  if (inApp) $('sInApp').hidden = false;
+  if (!iOS) {
+    $('sHome').hidden = true; $('sAndroid').hidden = false;
+    $('s4p').textContent = 'Tap the button below, hand the phone to your child and let them tap the green FaceTime button. Allow the camera when asked.';
+    $('goCall').hidden = false; $('goHere').hidden = true;
+  }
+}
+function openCall(){ $('prep').hidden = true; $('start').hidden = false; }
+$('goCall').addEventListener('click', () => { goFull(); openCall(); });
+$('goHere').addEventListener('click', openCall);
+$('copyLink').addEventListener('click', async e => {
+  try { await navigator.clipboard.writeText(location.href); e.target.textContent = 'Link copied. Paste it into Safari'; }
+  catch (_) { e.target.textContent = location.href; }
+});
 
 function pipRect(){
   const W = innerWidth, H = innerHeight, portrait = H >= W;
