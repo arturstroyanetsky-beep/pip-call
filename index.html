@@ -120,6 +120,10 @@ html,body{height:100%;background:#000;color:#fff;overflow:hidden;
 .pfoot{margin-top:26px;text-align:center;color:#77706A;font-size:14px;display:flex;gap:8px;align-items:center;justify-content:center}
 .pfoot .spark{width:12px;height:12px}
 @media (prefers-reduced-motion:reduce){.ptop .snow,.ptop .lights g{animation:none}}
+#tapgo{position:absolute;inset:0;z-index:7;display:grid;place-items:center;background:rgba(0,0,0,.25);border:0;color:#fff;font:inherit;cursor:pointer}
+#tapgo span{padding:14px 22px;border-radius:999px;font-size:17px;font-weight:600;background:rgba(40,40,44,.72);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+#dbg{position:absolute;z-index:30;left:8px;right:8px;bottom:8px;max-height:45%;overflow:auto;padding:8px 10px;border-radius:12px;
+  background:rgba(0,0,0,.82);color:#9f9;font:11px/1.35 ui-monospace,Menlo,monospace;white-space:pre-wrap;-webkit-user-select:text;user-select:text}
 @media (prefers-reduced-motion:reduce){#self{transition:none}#bigGo span{animation:none}}
 </style>
 </head>
@@ -135,6 +139,9 @@ html,body{height:100%;background:#000;color:#fff;overflow:hidden;
     <div id="camoff" hidden><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M15 15v1a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h1M9 6h4a2 2 0 0 1 2 2v3l6-3.5v9"/></svg></div>
     <div id="me" hidden></div>
   </div>
+
+  <button id="tapgo" hidden><span>Tap to connect</span></button>
+  <pre id="dbg" hidden></pre>
 
   <div id="panel" hidden>
     <div class="row">
@@ -231,8 +238,17 @@ const $ = id => document.getElementById(id);
 const q = new URLSearchParams(location.search);
 const RING_MS = +(q.get('ring') || 6500);
 const ev = $('ev'), cam = $('cam'), self = $('self');
+// hidden log for testing: open with ?debug, or tap Pip's avatar in the call panel 5 times
+const LOG = [];
+function log(m){ const t = (performance.now() / 1000).toFixed(1); LOG.push(t + ' ' + m); if (LOG.length > 80) LOG.shift(); if (!$('dbg').hidden) $('dbg').textContent = LOG.join('\n'); }
+function showDbg(){ $('dbg').hidden = false; $('dbg').textContent = LOG.join('\n'); }
 let stream = null, actx = null, ringTimer = null, t0 = 0, clock = null, state = 'idle', facing = 'user', camOn = true;
 
+if (q.has('debug')) showDbg();
+log('ua ' + navigator.userAgent.replace(/^Mozilla\/5.0 /, ''));
+log('standalone ' + (matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || navigator.standalone === true));
+['loadstart','loadedmetadata','canplay','canplaythrough','play','playing','pause','waiting','stalled','suspend','ended','error','volumechange'].forEach(e =>
+  ev.addEventListener(e, () => log('video ' + e + ' rs=' + ev.readyState + ' ns=' + ev.networkState + ' t=' + ev.currentTime.toFixed(1) + ' muted=' + ev.muted + (e === 'error' && ev.error ? ' code=' + ev.error.code : ''))));
 if (q.get('name')) { $('me').textContent = q.get('name'); $('me').hidden = false; }
 if (q.get('v')) ev.src = q.get('v');
 ev.addEventListener('ended', () => hangup());
@@ -260,12 +276,13 @@ async function start(withCam){
   $('err').textContent = '';
   // unlock sound inside the tap: iPhone only lets a page play sound that starts from a tap
   try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch (e) {}
-  try { ev.muted = false; ev.volume = 1; const p = ev.play(); if (p) p.then(() => { if (state !== 'live') { ev.pause(); ev.currentTime = 0; } }).catch(() => {}); } catch (e) {}
+  try { ev.muted = false; ev.volume = 1; const p = ev.play(); if (p) p.then(() => { log('unlock play ok'); if (state !== 'live') { ev.pause(); ev.currentTime = 0; } }).catch(e => log('unlock play FAIL ' + e.name + ': ' + e.message)); } catch (e) { log('unlock throw ' + e.message); }
+  log('audioctx ' + (actx ? actx.state : 'none'));
 
   if (withCam) {
     if (!navigator.mediaDevices?.getUserMedia) return fail('This browser can’t use the camera.');
     try { stream = await getCam(); }
-    catch (e) { return fail(e && e.name === 'NotAllowedError' ? 'Camera was blocked. Allow the camera for this site and try again.' : 'Couldn’t start the camera.'); }
+    catch (e) { log('camera FAIL ' + e.name + ': ' + e.message); return fail(e && e.name === 'NotAllowedError' ? 'Camera was blocked. Allow the camera for this site and try again.' : 'Couldn’t start the camera.'); }
     cam.srcObject = stream; cam.play().catch(() => {});
   } else { setCam(false); }
 
@@ -335,7 +352,12 @@ function connect(){
   clearInterval(ringTimer); state = 'live';
   tone([660, 880], .09, .09, true);
   ev.currentTime = 0; ev.muted = false;
-  ev.play().catch(() => { ev.muted = true; ev.play().catch(() => {}); showTapForSound(); });
+  ev.play().then(() => log('connect play ok')).catch(e => {
+    log('connect play FAIL ' + e.name + ': ' + e.message);
+    ev.muted = true;
+    ev.play().then(() => { log('muted play ok'); showTapForSound(); })
+      .catch(e2 => { log('muted play FAIL ' + e2.name); showTapToConnect(); });
+  });
   $('remote').classList.add('on');
   self.style.left = '0px'; self.style.top = '0px'; self.style.width = innerWidth + 'px'; self.style.height = innerHeight + 'px';
   self.getBoundingClientRect();
@@ -344,9 +366,18 @@ function connect(){
 }
 // if a browser still refused sound, one tap anywhere turns it on
 function showTapForSound(){
-  $('st').textContent = 'Tap to turn on sound';
-  addEventListener('pointerdown', () => { ev.muted = false; ev.play().catch(() => {}); tick(); }, { once: true });
+  $('tapgo').querySelector('span').textContent = 'Tap for sound'; $('tapgo').hidden = false;
 }
+function showTapToConnect(){
+  $('tapgo').querySelector('span').textContent = 'Tap to connect'; $('tapgo').hidden = false;
+}
+$('tapgo').addEventListener('click', () => {
+  $('tapgo').hidden = true; ev.muted = false;
+  ev.play().then(() => log('tap play ok')).catch(e => { log('tap play FAIL ' + e.name + ': ' + e.message); $('tapgo').hidden = false; });
+  t0 = Date.now(); tick();
+});
+let avTaps = 0, avTimer = 0;
+document.querySelector('#panel .av').parentElement.addEventListener('click', () => { avTaps++; clearTimeout(avTimer); avTimer = setTimeout(() => avTaps = 0, 1500); if (avTaps >= 5) showDbg(); });
 const fmt = ms => { const s = Math.floor(ms / 1000); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
 function tick(){ if (state === 'live' && !ev.muted) $('st').textContent = 'FaceTime Video · ' + fmt(Date.now() - t0); }
 
