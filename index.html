@@ -131,8 +131,7 @@ html,body{height:100%;background:#000;color:#fff;overflow:hidden;
 <div class="stage">
   <div id="remote">
     <canvas id="evbg" width="48" height="84"></canvas>
-    <video id="ev" playsinline webkit-playsinline preload="auto" poster="poster.jpg" src="elf.mp4"></video>
-    <audio id="ringA" src="ring.mp3" loop preload="auto"></audio>
+    <video id="ev" playsinline webkit-playsinline preload="auto" poster="poster.jpg" src="elf-call.mp4"></video>
   </div>
 
   <div id="self">
@@ -275,8 +274,9 @@ function getCam(){
 // iPhone rules: sound and video may start only inside a tap, and a camera prompt in between cancels that.
 // So the camera is asked for before the tap (when the call screen opens), and the tap itself starts
 // the ring (an audio file, which plays even in Silent mode) and the elf video (muted, hidden) at once.
-const ringA = $('ringA');
-try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+// One file does the whole call: 7 s of ringing, then Pip. The tap starts it with sound, and nothing after the
+// tap ever has to start or unmute media, which is what iPhone (especially from the Home Screen) refuses.
+const PRE = 7;
 let camAsk = null;
 function prepCam(){
   if (stream) return Promise.resolve(stream);
@@ -288,22 +288,19 @@ function prepCam(){
 }
 function start(withCam){
   $('err').textContent = '';
-  ringA.currentTime = 0;
-  ringA.play().then(() => log('ring ok')).catch(e => log('ring FAIL ' + e.name + ': ' + e.message));
-  ev.muted = true; ev.currentTime = 0;
-  ev.play().then(() => log('video primed')).catch(e => log('prime FAIL ' + e.name + ': ' + e.message));
-  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch (e) {}
+  ev.muted = false; ev.volume = 1; ev.currentTime = 0;
+  ev.play().then(() => log('call file playing')).catch(e => { log('play FAIL ' + e.name + ': ' + e.message); showTapToConnect(); });
   if (!withCam) { setCam(false); return ringing(); }
   prepCam().then(ringing).catch(e => {
-    ringA.pause(); ev.pause();
+    ev.pause();
     fail(e && e.name === 'NotAllowedError' ? 'Camera was blocked. Allow the camera for this site and try again.' : 'Couldn’t start the camera.');
   });
 }
 function ringing(){
   $('start').hidden = true; $('panel').hidden = false;
-  state = 'ringing';
-  setTimeout(connect, RING_MS);
+  if (state === 'idle') state = 'ringing';
 }
+ev.addEventListener('timeupdate', () => { if (state === 'ringing' && ev.currentTime >= PRE) connect(); });
 function fail(msg){
   const el = $('err');
   el.textContent = msg + (inApp ? ' Open this link in Safari or Chrome.' : '');
@@ -362,15 +359,7 @@ function placePip(){
 
 function connect(){
   if (state !== 'ringing') return;
-  state = 'live'; ringA.pause();
-  tone([660, 880], .09, .09, true);
-  ev.currentTime = 0; ev.muted = false;
-  (ev.paused ? ev.play() : Promise.resolve()).then(() => { log('connect ok paused=' + ev.paused); setTimeout(checkLive, 1200); }).catch(e => {
-    log('connect play FAIL ' + e.name + ': ' + e.message);
-    ev.muted = true;
-    ev.play().then(() => { log('muted play ok'); showTapForSound(); })
-      .catch(e2 => { log('muted play FAIL ' + e2.name); showTapToConnect(); });
-  });
+  state = 'live'; log('connected');
   $('remote').classList.add('on');
   self.style.left = '0px'; self.style.top = '0px'; self.style.width = innerWidth + 'px'; self.style.height = innerHeight + 'px';
   self.getBoundingClientRect();
@@ -380,7 +369,7 @@ function connect(){
 // if a browser still refused sound, one tap anywhere turns it on
 // the phone may still have stopped it: then one tap brings Pip in
 function checkLive(){ if (state === 'live' && (ev.paused || ev.currentTime < .3)) { log('stalled t=' + ev.currentTime.toFixed(2)); showTapToConnect(); } }
-ev.addEventListener('pause', () => { if (state === 'live' && !ev.ended) { log('paused by phone'); showTapToConnect(); } });
+ev.addEventListener('pause', () => { if ((state === 'live' || state === 'ringing') && !ev.ended) { log('paused by phone'); showTapToConnect(); } });
 function showTapForSound(){
   $('tapgo').querySelector('span').textContent = 'Tap for sound'; $('tapgo').hidden = false;
 }
@@ -390,7 +379,6 @@ function showTapToConnect(){
 $('tapgo').addEventListener('click', () => {
   $('tapgo').hidden = true; ev.muted = false;
   ev.play().then(() => log('tap play ok')).catch(e => { log('tap play FAIL ' + e.name + ': ' + e.message); $('tapgo').hidden = false; });
-  t0 = Date.now(); tick();
 });
 let avTaps = 0, avTimer = 0;
 document.querySelector('#panel .av').parentElement.addEventListener('click', () => { avTaps++; clearTimeout(avTimer); avTimer = setTimeout(() => avTaps = 0, 1500); if (avTaps >= 5) showDbg(); });
@@ -400,7 +388,7 @@ function tick(){ if (state === 'live' && !ev.muted) $('st').textContent = 'FaceT
 function hangup(){
   if (state === 'ended') return;
   const was = state; state = 'ended';
-  clearInterval(clock); ev.pause(); ringA.pause();
+  clearInterval(clock); ev.pause();
   tone([480, 420, 360], .12, .09, true);
   stream?.getTracks().forEach(t => t.stop());
   $('panel').hidden = true; self.hidden = true; $('remote').classList.remove('on');
