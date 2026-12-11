@@ -7,6 +7,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Pip · FaceTime</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Pip">
+<meta name="mobile-web-app-capable" content="yes">
 <style>
 /* VOICE: the phone's own FaceTime screen, nothing that looks like a website
    IDEA: iOS FaceTime call: glass control panel on top, remote video full bleed, self tile in the corner
@@ -57,14 +61,14 @@ html,body{height:100%;background:#000;color:#fff;overflow:hidden;
 .k.end i{background:#ff3b30}
 .k:active i{filter:brightness(.85)}
 .k:focus-visible i{outline:3px solid #0a84ff;outline-offset:2px}
-.av{width:54px;height:54px;border-radius:50%;background:url(poster.jpg) 50% 30%/170% no-repeat;background-color:#444}
+.av{width:54px;height:54px;border-radius:50%;background:url(icon-512.png) center/cover no-repeat;background-color:#444}
 #st{margin-top:6px;padding-left:4px;font-size:12.5px;color:rgba(255,255,255,.72);white-space:nowrap}
 @media (max-width:360px){.k i,.av{width:48px;height:48px}.k b{font-size:11.5px}}
 
 /* start / ended */
 .screen{position:absolute;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:24px}
 .screen .bg{position:absolute;inset:-40px;background:url(poster.jpg) center/cover;filter:blur(34px) brightness(.42);z-index:-1}
-.screen .big{width:116px;height:116px;border-radius:50%;background:url(poster.jpg) 50% 30%/170%;box-shadow:0 10px 40px rgba(0,0,0,.5);margin-bottom:6px}
+.screen .big{width:116px;height:116px;border-radius:50%;background:url(icon-512.png) center/cover;box-shadow:0 10px 40px rgba(0,0,0,.5);margin-bottom:6px}
 .screen h1{font-size:30px;font-weight:600;letter-spacing:-.01em}
 .screen p{color:rgba(255,255,255,.75)}
 .acts{display:flex;gap:44px;margin-top:34px}
@@ -75,6 +79,11 @@ html,body{height:100%;background:#000;color:#fff;overflow:hidden;
 @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(52,199,89,.6)}70%{box-shadow:0 0 0 18px rgba(52,199,89,0)}100%{box-shadow:0 0 0 0 rgba(52,199,89,0)}}
 #err{font-size:14px;color:#ffd4cf;max-width:34ch;min-height:1.2em;margin-top:14px}
 #err button{margin-top:10px;background:rgba(255,255,255,.18);color:#fff;border:0;border-radius:14px;padding:10px 16px;font:inherit;cursor:pointer}
+#a2hs{position:absolute;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 14px);margin:0 auto;max-width:420px;
+  padding:12px 14px;border-radius:16px;font-size:13.5px;line-height:1.35;text-align:left;color:rgba(255,255,255,.88);
+  background:rgba(40,40,44,.7);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);display:flex;gap:10px;align-items:flex-start}
+#a2hs svg{flex:none;width:20px;height:20px;margin-top:1px}
+#a2hs button{margin-left:auto;flex:none;background:none;border:0;color:rgba(255,255,255,.6);font:inherit;font-size:18px;line-height:1;cursor:pointer;padding:0 2px}
 @media (prefers-reduced-motion:reduce){#self{transition:none}#bigGo span{animation:none}}
 </style>
 </head>
@@ -121,6 +130,11 @@ html,body{height:100%;background:#000;color:#fff;overflow:hidden;
       <button class="go" id="bigGo"><span><svg viewBox="0 0 24 24" fill="#fff"><path d="M2.5 7h11a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 0 14.5v-5A2.5 2.5 0 0 1 2.5 7zM17.5 10.5l4.5-2.8c.5-.3 1 .1 1 .6v7.4c0 .5-.5.9-1 .6l-4.5-2.8z"/></svg></span>FaceTime</button>
     </div>
     <div id="err"></div>
+    <div id="a2hs" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M8 7l4-4 4 4"/><path d="M6 11H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-1"/></svg>
+      <span><b>Parents:</b> for a full-screen call with no browser bars, tap Share, then <b>Add to Home Screen</b>, and open Pip from the home screen.</span>
+      <button id="a2hsX" aria-label="Hide tip">×</button>
+    </div>
   </section>
 
   <section class="screen" id="ended" hidden>
@@ -186,7 +200,21 @@ function fail(msg){
   const b = document.createElement('button'); b.textContent = 'Call without camera';
   b.onclick = () => start(false); el.appendChild(document.createElement('br')); el.appendChild(b);
 }
-$('bigGo').addEventListener('click', () => start(true));
+// full screen hides the browser bars where the browser allows it (Android, desktop). iPhone Safari does not:
+// there the page runs full screen only when opened from the home screen icon.
+function goFull(){
+  const el = document.documentElement, rq = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (rq && !document.fullscreenElement && !document.webkitFullscreenElement) {
+    try { const p = rq.call(el, { navigationUI: 'hide' }); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+  }
+  try { screen.orientation?.lock?.('portrait').catch(() => {}); } catch (e) {}
+}
+$('bigGo').addEventListener('click', () => { goFull(); start(true); });
+const standalone = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || navigator.standalone === true;
+const iOS = /iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1 && innerWidth < 900);
+let hideTip = false; try { hideTip = localStorage.getItem('pip-a2hs') === '1'; } catch (e) {}
+if (iOS && !standalone && !inApp && !hideTip) $('a2hs').hidden = false;
+$('a2hsX').addEventListener('click', () => { $('a2hs').hidden = true; try { localStorage.setItem('pip-a2hs', '1'); } catch (e) {} });
 if (inApp) $('err').textContent = 'Tip: for the camera, open this link in Safari or Chrome.';
 
 function pipRect(){
