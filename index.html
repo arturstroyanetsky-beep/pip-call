@@ -132,6 +132,7 @@ html,body{height:100%;background:#000;color:#fff;overflow:hidden;
   <div id="remote">
     <canvas id="evbg" width="48" height="84"></canvas>
     <video id="ev" playsinline webkit-playsinline preload="auto" poster="poster.jpg" src="elf.mp4"></video>
+    <audio id="ringA" src="ring.mp3" loop preload="auto"></audio>
   </div>
 
   <div id="self">
@@ -199,7 +200,7 @@ html,body{height:100%;background:#000;color:#fff;overflow:hidden;
           <li><span>Tap the menu button next to the address bar, then Share.</span><img src="how-1.jpg?v=3" alt="Safari menu with Share highlighted" loading="lazy"></li>
           <li><span>Tap Show More, then Add to Home Screen.</span><img src="how-2.jpg?v=3" alt="Share sheet with Add to Home Screen highlighted" loading="lazy"></li>
           <li><span>Keep “Open as Web App” on and tap Add.</span><img src="how-3.jpg?v=3" alt="Add to Home Screen screen with the Add button highlighted" loading="lazy"></li>
-          <li class="icon-row"><span>Open Pip from your Home Screen. The call starts full screen.</span><img class="icon" src="how-4.jpg?v=2" alt="Pip icon on the Home Screen" loading="lazy"></li>
+          <li class="icon-row"><span>Open Pip from your Home Screen and allow the camera. The call starts full screen.</span><img class="icon" src="how-4.jpg?v=2" alt="Pip icon on the Home Screen" loading="lazy"></li>
         </ol>
       </div></div>
 
@@ -266,29 +267,41 @@ function tone(freqs, len, vol, seq){
   freqs.forEach((f, i) => { const o = actx.createOscillator(); o.frequency.value = f; o.connect(g);
     const s = seq ? n + i * len : n; o.start(s); o.stop(s + len); });
 }
-const ring = () => tone([440, 480], 2, .11, false);
 
 function getCam(){
   return navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 1280 } }, audio: false });
 }
 
-async function start(withCam){
+// iPhone rules: sound and video may start only inside a tap, and a camera prompt in between cancels that.
+// So the camera is asked for before the tap (when the call screen opens), and the tap itself starts
+// the ring (an audio file, which plays even in Silent mode) and the elf video (muted, hidden) at once.
+const ringA = $('ringA');
+try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+let camAsk = null;
+function prepCam(){
+  if (stream) return Promise.resolve(stream);
+  if (camAsk) return camAsk;
+  if (!navigator.mediaDevices?.getUserMedia) return Promise.reject(new Error('This browser can’t use the camera.'));
+  camAsk = getCam().then(s => { stream = s; cam.srcObject = s; cam.play().catch(() => {}); log('camera ok'); return s; })
+    .catch(e => { camAsk = null; log('camera FAIL ' + e.name + ': ' + e.message); throw e; });
+  return camAsk;
+}
+function start(withCam){
   $('err').textContent = '';
-  // unlock sound inside the tap: iPhone only lets a page play sound that starts from a tap
+  ringA.currentTime = 0;
+  ringA.play().then(() => log('ring ok')).catch(e => log('ring FAIL ' + e.name + ': ' + e.message));
+  ev.muted = true; ev.currentTime = 0;
+  ev.play().then(() => log('video primed')).catch(e => log('prime FAIL ' + e.name + ': ' + e.message));
   try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch (e) {}
-  try { ev.muted = false; ev.volume = 1; const p = ev.play(); if (p) p.then(() => { log('unlock play ok'); if (state !== 'live') { ev.pause(); ev.currentTime = 0; } }).catch(e => log('unlock play FAIL ' + e.name + ': ' + e.message)); } catch (e) { log('unlock throw ' + e.message); }
-  log('audioctx ' + (actx ? actx.state : 'none'));
-
-  if (withCam) {
-    if (!navigator.mediaDevices?.getUserMedia) return fail('This browser can’t use the camera.');
-    try { stream = await getCam(); }
-    catch (e) { log('camera FAIL ' + e.name + ': ' + e.message); return fail(e && e.name === 'NotAllowedError' ? 'Camera was blocked. Allow the camera for this site and try again.' : 'Couldn’t start the camera.'); }
-    cam.srcObject = stream; cam.play().catch(() => {});
-  } else { setCam(false); }
-
+  if (!withCam) { setCam(false); return ringing(); }
+  prepCam().then(ringing).catch(e => {
+    ringA.pause(); ev.pause();
+    fail(e && e.name === 'NotAllowedError' ? 'Camera was blocked. Allow the camera for this site and try again.' : 'Couldn’t start the camera.');
+  });
+}
+function ringing(){
   $('start').hidden = true; $('panel').hidden = false;
   state = 'ringing';
-  ring(); ringTimer = setInterval(ring, 4000);
   setTimeout(connect, RING_MS);
 }
 function fail(msg){
@@ -325,7 +338,7 @@ if (!standalone && !q.has('call')) {
   }
   $('lights').innerHTML = `<path d="${d}" fill="none" stroke="#12251C" stroke-width="3"/>` + g;
 })();
-function openCall(){ $('prep').hidden = true; $('start').hidden = false; }
+function openCall(){ $('prep').hidden = true; $('start').hidden = false; prepCam().catch(() => {}); }
 $('goCall').addEventListener('click', () => { goFull(); openCall(); });
 $('copyLink').addEventListener('click', async e => {
   try { await navigator.clipboard.writeText(location.href); e.target.textContent = 'Link copied. Paste it into Safari'; }
@@ -349,10 +362,10 @@ function placePip(){
 
 function connect(){
   if (state !== 'ringing') return;
-  clearInterval(ringTimer); state = 'live';
+  state = 'live'; ringA.pause();
   tone([660, 880], .09, .09, true);
   ev.currentTime = 0; ev.muted = false;
-  ev.play().then(() => log('connect play ok')).catch(e => {
+  (ev.paused ? ev.play() : Promise.resolve()).then(() => { log('connect ok paused=' + ev.paused); setTimeout(checkLive, 1200); }).catch(e => {
     log('connect play FAIL ' + e.name + ': ' + e.message);
     ev.muted = true;
     ev.play().then(() => { log('muted play ok'); showTapForSound(); })
@@ -365,6 +378,9 @@ function connect(){
   t0 = Date.now(); tick(); clock = setInterval(tick, 1000);
 }
 // if a browser still refused sound, one tap anywhere turns it on
+// the phone may still have stopped it: then one tap brings Pip in
+function checkLive(){ if (state === 'live' && (ev.paused || ev.currentTime < .3)) { log('stalled t=' + ev.currentTime.toFixed(2)); showTapToConnect(); } }
+ev.addEventListener('pause', () => { if (state === 'live' && !ev.ended) { log('paused by phone'); showTapToConnect(); } });
 function showTapForSound(){
   $('tapgo').querySelector('span').textContent = 'Tap for sound'; $('tapgo').hidden = false;
 }
@@ -384,7 +400,7 @@ function tick(){ if (state === 'live' && !ev.muted) $('st').textContent = 'FaceT
 function hangup(){
   if (state === 'ended') return;
   const was = state; state = 'ended';
-  clearInterval(ringTimer); clearInterval(clock); ev.pause();
+  clearInterval(clock); ev.pause(); ringA.pause();
   tone([480, 420, 360], .12, .09, true);
   stream?.getTracks().forEach(t => t.stop());
   $('panel').hidden = true; self.hidden = true; $('remote').classList.remove('on');
@@ -430,6 +446,7 @@ const bg = $('evbg'), bx = bg.getContext('2d');
 function fit(){ const wide = ev.videoWidth && innerWidth / innerHeight > ev.videoWidth / ev.videoHeight * 1.25; $('remote').classList.toggle('wide', !!wide); }
 (function paint(){ if (!ev.paused && !ev.ended && $('remote').classList.contains('wide')) { try { bx.drawImage(ev, 0, 0, bg.width, bg.height); } catch (e) {} } requestAnimationFrame(paint); })();
 ev.addEventListener('loadedmetadata', fit);
+if (!$('start').hidden) prepCam().catch(() => {});   // opened from the Home Screen icon or with ?call
 
 // drag the tile; it snaps to the nearest corner like FaceTime. A tap on Pip hides/shows the panel.
 let drag = null;
