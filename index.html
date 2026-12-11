@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Pip · FaceTime</title>
+<style>
+/* VOICE: the phone's own FaceTime screen, nothing that looks like a website
+   IDEA: iOS FaceTime call: glass control panel on top, remote video full bleed, self tile in the corner
+   PICTURE: your face full screen while it rings, then Pip, and you shrink into the corner
+   COLOUR and TYPE: black, frosted dark glass, white active buttons, iOS red; system font (SF on Apple)
+   LAYOUT: full bleed, safe areas respected, panel capped at 520px on wide screens */
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#000;color:#fff;overflow:hidden;
+  font:16px/1.25 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif;
+  -webkit-user-select:none;user-select:none;overscroll-behavior:none;-webkit-font-smoothing:antialiased}
+.stage{position:fixed;inset:0}
+[hidden]{display:none!important}
+
+/* remote (Pip) */
+#remote{position:absolute;inset:0;opacity:0;transition:opacity .5s ease;background:#000}
+#remote.on{opacity:1}
+#ev{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#evbg{position:absolute;inset:-60px;width:calc(100% + 120px);height:calc(100% + 120px);filter:blur(30px) brightness(.65);display:none}
+#remote.wide #evbg{display:block}
+#remote.wide #ev{object-fit:contain}
+
+/* self tile */
+#self{position:absolute;overflow:hidden;background:#1c1c1e;z-index:3;left:0;top:0;width:100%;height:100%;border-radius:0;
+  transition:left .65s cubic-bezier(.2,.85,.25,1),top .65s cubic-bezier(.2,.85,.25,1),width .65s cubic-bezier(.2,.85,.25,1),height .65s cubic-bezier(.2,.85,.25,1),border-radius .65s;
+  touch-action:none}
+#self.pip{box-shadow:0 6px 24px rgba(0,0,0,.5);cursor:grab}
+#self.drag{transition:none}
+#cam{width:100%;height:100%;object-fit:cover;display:block}
+#cam.mirror{transform:scaleX(-1)}
+#camoff{position:absolute;inset:0;display:grid;place-items:center;background:#1c1c1e}
+#camoff svg{width:34%;max-width:64px;opacity:.75}
+#me{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);padding:3px 9px;border-radius:8px;font-size:13px;
+  background:rgba(0,0,0,.45);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);white-space:nowrap;opacity:0;transition:opacity .4s}
+#self.pip #me{opacity:1}
+
+/* FaceTime control panel */
+#panel{position:absolute;z-index:6;left:8px;right:8px;margin:0 auto;max-width:520px;
+  top:calc(env(safe-area-inset-top) + 8px);padding:14px 10px 10px;border-radius:30px;
+  background:rgba(48,48,52,.62);-webkit-backdrop-filter:blur(26px) saturate(1.7);backdrop-filter:blur(26px) saturate(1.7);
+  transition:opacity .35s, transform .35s}
+#panel.away{opacity:0;transform:translateY(-12px);pointer-events:none}
+.row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:start;justify-items:center}
+.k{display:flex;flex-direction:column;align-items:center;gap:6px;background:none;border:0;color:#fff;font:inherit;cursor:pointer;padding:0;min-width:0}
+.k i{width:54px;height:54px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.2);color:#fff;transition:background .15s,color .15s}
+.k i svg{width:25px;height:25px}
+.k b{font-weight:500;font-size:12.5px;white-space:nowrap;letter-spacing:-.01em}
+.k.on i{background:#fff;color:#111}
+.k.end i{background:#ff3b30}
+.k:active i{filter:brightness(.85)}
+.k:focus-visible i{outline:3px solid #0a84ff;outline-offset:2px}
+.av{width:54px;height:54px;border-radius:50%;background:url(poster.jpg) 50% 30%/170% no-repeat;background-color:#444}
+#st{margin-top:6px;padding-left:4px;font-size:12.5px;color:rgba(255,255,255,.72);white-space:nowrap}
+@media (max-width:360px){.k i,.av{width:48px;height:48px}.k b{font-size:11.5px}}
+
+/* start / ended */
+.screen{position:absolute;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:24px}
+.screen .bg{position:absolute;inset:-40px;background:url(poster.jpg) center/cover;filter:blur(34px) brightness(.42);z-index:-1}
+.screen .big{width:116px;height:116px;border-radius:50%;background:url(poster.jpg) 50% 30%/170%;box-shadow:0 10px 40px rgba(0,0,0,.5);margin-bottom:6px}
+.screen h1{font-size:30px;font-weight:600;letter-spacing:-.01em}
+.screen p{color:rgba(255,255,255,.75)}
+.acts{display:flex;gap:44px;margin-top:34px}
+.go{display:flex;flex-direction:column;align-items:center;gap:8px;background:none;border:0;color:#fff;font:inherit;font-size:14px;cursor:pointer}
+.go span{width:72px;height:72px;border-radius:50%;background:#34c759;display:grid;place-items:center}
+.go svg{width:32px;height:32px}
+#bigGo span{animation:pulse 1.8s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(52,199,89,.6)}70%{box-shadow:0 0 0 18px rgba(52,199,89,0)}100%{box-shadow:0 0 0 0 rgba(52,199,89,0)}}
+#err{font-size:14px;color:#ffd4cf;max-width:34ch;min-height:1.2em;margin-top:14px}
+#err button{margin-top:10px;background:rgba(255,255,255,.18);color:#fff;border:0;border-radius:14px;padding:10px 16px;font:inherit;cursor:pointer}
+@media (prefers-reduced-motion:reduce){#self{transition:none}#bigGo span{animation:none}}
+</style>
+</head>
+<body>
+<div class="stage">
+  <div id="remote">
+    <canvas id="evbg" width="48" height="84"></canvas>
+    <video id="ev" playsinline webkit-playsinline preload="auto" poster="poster.jpg" src="elf.mp4"></video>
+  </div>
+
+  <div id="self">
+    <video id="cam" class="mirror" playsinline webkit-playsinline muted autoplay></video>
+    <div id="camoff" hidden><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M15 15v1a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h1M9 6h4a2 2 0 0 1 2 2v3l6-3.5v9"/></svg></div>
+    <div id="me" hidden></div>
+  </div>
+
+  <div id="panel" hidden>
+    <div class="row">
+      <div class="k" aria-hidden="true"><div class="av"></div><b>Pip</b></div>
+      <button class="k on" id="bCam" aria-label="Turn camera off" aria-pressed="true"><i>
+        <svg class="ic-on" viewBox="0 0 24 24" fill="currentColor"><path d="M3.5 6.5h10a2.5 2.5 0 0 1 2.5 2.5v6a2.5 2.5 0 0 1-2.5 2.5h-10A2.5 2.5 0 0 1 1 15V9a2.5 2.5 0 0 1 2.5-2.5zM17.5 10.2l4.1-2.6c.6-.4 1.4.1 1.4.8v7.2c0 .7-.8 1.2-1.4.8l-4.1-2.6z"/></svg>
+        <svg class="ic-off" hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3l18 18"/><path d="M16 16H3.5A2.5 2.5 0 0 1 1 13.5V9a2.5 2.5 0 0 1 2.5-2.5M9 6.5h4.5A2.5 2.5 0 0 1 16 9v3M17.5 10.2l4.1-2.6c.6-.4 1.4.1 1.4.8v7.2"/></svg>
+      </i><b>Camera</b></button>
+      <button class="k" id="bMic" aria-label="Mute" aria-pressed="false"><i>
+        <svg class="ic-on" viewBox="0 0 24 24" fill="currentColor"><rect x="8.5" y="2" width="7" height="12.5" rx="3.5"/><path d="M5 11a7 7 0 0 0 14 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M12 18v3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <svg class="ic-off" hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3l18 18"/><path d="M15.5 10V5.5a3.5 3.5 0 0 0-6.6-1.6M8.5 9v2a3.5 3.5 0 0 0 5.4 3M5 11a7 7 0 0 0 11 5.7M19 11a7 7 0 0 1-.6 2.8M12 18v3.5"/></svg>
+      </i><b>Mute</b></button>
+      <button class="k" id="bFlip" aria-label="Flip camera"><i>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5A8 8 0 0 1 18.5 6L20 7.5M20 3.5v4h-4M20 15.5A8 8 0 0 1 5.5 18L4 16.5M4 20.5v-4h4"/></svg>
+      </i><b>Flip</b></button>
+      <button class="k end" id="bEnd" aria-label="End call"><i>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </i><b>End</b></button>
+    </div>
+    <div id="st">FaceTime Video…</div>
+  </div>
+
+  <section class="screen" id="start">
+    <div class="bg"></div>
+    <div class="big"></div>
+    <h1>Pip the Elf</h1>
+    <p>North Pole</p>
+    <div class="acts">
+      <button class="go" id="bigGo"><span><svg viewBox="0 0 24 24" fill="#fff"><path d="M2.5 7h11a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 0 14.5v-5A2.5 2.5 0 0 1 2.5 7zM17.5 10.5l4.5-2.8c.5-.3 1 .1 1 .6v7.4c0 .5-.5.9-1 .6l-4.5-2.8z"/></svg></span>FaceTime</button>
+    </div>
+    <div id="err"></div>
+  </section>
+
+  <section class="screen" id="ended" hidden>
+    <div class="bg"></div>
+    <div class="big"></div>
+    <h1>Pip the Elf</h1>
+    <p id="dur">Call ended</p>
+  </section>
+</div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const q = new URLSearchParams(location.search);
+const RING_MS = +(q.get('ring') || 6500);
+const ev = $('ev'), cam = $('cam'), self = $('self');
+let stream = null, actx = null, ringTimer = null, t0 = 0, clock = null, state = 'idle', facing = 'user', camOn = true;
+
+if (q.get('name')) { $('me').textContent = q.get('name'); $('me').hidden = false; }
+if (q.get('v')) ev.src = q.get('v');
+ev.addEventListener('ended', () => hangup());
+
+// in-app browsers (Instagram, Facebook, TikTok, Telegram…) often block the camera
+const inApp = /Instagram|FBAN|FBAV|FB_IAB|Line\/|TikTok|musical_ly|Snapchat|Telegram|WhatsApp|MicroMessenger/i.test(navigator.userAgent);
+
+// ring tone (US ringback 440+480 Hz) and connect/hang-up blips, made in the browser
+function tone(freqs, len, vol, seq){
+  if (!actx) return;
+  const g = actx.createGain(); g.connect(actx.destination); const n = actx.currentTime;
+  const total = seq ? freqs.length * len : len;
+  g.gain.setValueAtTime(0, n); g.gain.linearRampToValueAtTime(vol, n + .02);
+  g.gain.setValueAtTime(vol, n + total - .04); g.gain.linearRampToValueAtTime(0, n + total);
+  freqs.forEach((f, i) => { const o = actx.createOscillator(); o.frequency.value = f; o.connect(g);
+    const s = seq ? n + i * len : n; o.start(s); o.stop(s + len); });
+}
+const ring = () => tone([440, 480], 2, .11, false);
+
+function getCam(){
+  return navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 1280 } }, audio: false });
+}
+
+async function start(withCam){
+  $('err').textContent = '';
+  // unlock sound inside the tap: iPhone only lets a page play sound that starts from a tap
+  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch (e) {}
+  try { ev.muted = false; ev.volume = 1; const p = ev.play(); if (p) p.then(() => { if (state !== 'live') { ev.pause(); ev.currentTime = 0; } }).catch(() => {}); } catch (e) {}
+
+  if (withCam) {
+    if (!navigator.mediaDevices?.getUserMedia) return fail('This browser can’t use the camera.');
+    try { stream = await getCam(); }
+    catch (e) { return fail(e && e.name === 'NotAllowedError' ? 'Camera was blocked. Allow the camera for this site and try again.' : 'Couldn’t start the camera.'); }
+    cam.srcObject = stream; cam.play().catch(() => {});
+  } else { setCam(false); }
+
+  $('start').hidden = true; $('panel').hidden = false;
+  state = 'ringing';
+  ring(); ringTimer = setInterval(ring, 4000);
+  setTimeout(connect, RING_MS);
+}
+function fail(msg){
+  const el = $('err');
+  el.textContent = msg + (inApp ? ' Open this link in Safari or Chrome.' : '');
+  const b = document.createElement('button'); b.textContent = 'Call without camera';
+  b.onclick = () => start(false); el.appendChild(document.createElement('br')); el.appendChild(b);
+}
+$('bigGo').addEventListener('click', () => start(true));
+if (inApp) $('err').textContent = 'Tip: for the camera, open this link in Safari or Chrome.';
+
+function pipRect(){
+  const W = innerWidth, H = innerHeight, portrait = H >= W;
+  const vw = cam.videoWidth || 3, vh = cam.videoHeight || 4;
+  const w = portrait ? Math.min(Math.max(W * .3, 104), 180) : Math.min(Math.max(W * .17, 150), 260);
+  const h = portrait ? w * Math.max(vh / vw, 1.33) : w * Math.min(vh / vw, .75);
+  return { w, h, W, H, m: 12 };
+}
+let corner = 'br';
+function placePip(){
+  const r = pipRect(), top = $('panel').getBoundingClientRect().bottom + 10;
+  const x = corner[1] === 'r' ? r.W - r.w - r.m : r.m;
+  const y = corner[0] === 'b' ? r.H - r.h - 24 : top;
+  Object.assign(self.style, { left: x + 'px', top: y + 'px', width: r.w + 'px', height: r.h + 'px', borderRadius: '18px' });
+}
+
+function connect(){
+  if (state !== 'ringing') return;
+  clearInterval(ringTimer); state = 'live';
+  tone([660, 880], .09, .09, true);
+  ev.currentTime = 0; ev.muted = false;
+  ev.play().catch(() => { ev.muted = true; ev.play().catch(() => {}); showTapForSound(); });
+  $('remote').classList.add('on');
+  self.style.left = '0px'; self.style.top = '0px'; self.style.width = innerWidth + 'px'; self.style.height = innerHeight + 'px';
+  self.getBoundingClientRect();
+  requestAnimationFrame(() => { self.classList.add('pip'); placePip(); });
+  t0 = Date.now(); tick(); clock = setInterval(tick, 1000);
+}
+// if a browser still refused sound, one tap anywhere turns it on
+function showTapForSound(){
+  $('st').textContent = 'Tap to turn on sound';
+  addEventListener('pointerdown', () => { ev.muted = false; ev.play().catch(() => {}); tick(); }, { once: true });
+}
+const fmt = ms => { const s = Math.floor(ms / 1000); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
+function tick(){ if (state === 'live' && !ev.muted) $('st').textContent = 'FaceTime Video · ' + fmt(Date.now() - t0); }
+
+function hangup(){
+  if (state === 'ended') return;
+  const was = state; state = 'ended';
+  clearInterval(ringTimer); clearInterval(clock); ev.pause();
+  tone([480, 420, 360], .12, .09, true);
+  stream?.getTracks().forEach(t => t.stop());
+  $('panel').hidden = true; self.hidden = true; $('remote').classList.remove('on');
+  $('dur').textContent = was === 'live' ? 'Call ended · ' + fmt(Date.now() - t0) : 'Call cancelled';
+  $('ended').hidden = false;
+}
+$('bEnd').addEventListener('click', hangup);
+
+function flipIcons(btn, on){ btn.querySelector('.ic-on').toggleAttribute('hidden', !on); btn.querySelector('.ic-off').toggleAttribute('hidden', on); }
+function setCam(on){
+  camOn = on;
+  stream?.getVideoTracks().forEach(t => t.enabled = on);
+  $('camoff').hidden = on && !!stream;
+  const b = $('bCam'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Turn camera off' : 'Turn camera on');
+  flipIcons(b, on);
+}
+$('bCam').addEventListener('click', async () => {
+  if (!stream && !camOn) {               // started without a camera: try to get one now
+    try { stream = await getCam(); cam.srcObject = stream; cam.play().catch(() => {}); } catch (e) { return; }
+  }
+  setCam(!camOn);
+});
+// the mic is never recorded or sent anywhere: this is the mute switch a child expects to see on FaceTime
+$('bMic').addEventListener('click', () => {
+  const b = $('bMic'), muted = !b.classList.contains('on');
+  b.classList.toggle('on', muted); b.setAttribute('aria-pressed', muted); b.setAttribute('aria-label', muted ? 'Unmute' : 'Mute');
+  flipIcons(b, !muted);
+});
+$('bFlip').addEventListener('click', async () => {
+  if (!stream) return;
+  facing = facing === 'user' ? 'environment' : 'user';
+  try {
+    stream.getTracks().forEach(t => t.stop());
+    const s = await getCam();
+    stream = s; cam.srcObject = s; cam.play().catch(() => {});
+    cam.classList.toggle('mirror', facing === 'user');
+    setCam(camOn);
+  } catch (e) { facing = facing === 'user' ? 'environment' : 'user'; try { stream = await getCam(); cam.srcObject = stream; } catch (_) {} }
+});
+
+// tall elf video on a wide screen: show it whole, blurred copy on the sides
+const bg = $('evbg'), bx = bg.getContext('2d');
+function fit(){ const wide = ev.videoWidth && innerWidth / innerHeight > ev.videoWidth / ev.videoHeight * 1.25; $('remote').classList.toggle('wide', !!wide); }
+(function paint(){ if (!ev.paused && !ev.ended && $('remote').classList.contains('wide')) { try { bx.drawImage(ev, 0, 0, bg.width, bg.height); } catch (e) {} } requestAnimationFrame(paint); })();
+ev.addEventListener('loadedmetadata', fit);
+
+// drag the tile; it snaps to the nearest corner like FaceTime. A tap on Pip hides/shows the panel.
+let drag = null;
+self.addEventListener('pointerdown', e => {
+  if (!self.classList.contains('pip')) return;
+  self.setPointerCapture(e.pointerId); self.classList.add('drag');
+  drag = { dx: e.clientX - self.offsetLeft, dy: e.clientY - self.offsetTop };
+});
+self.addEventListener('pointermove', e => { if (drag) { self.style.left = (e.clientX - drag.dx) + 'px'; self.style.top = (e.clientY - drag.dy) + 'px'; } });
+self.addEventListener('pointerup', () => {
+  if (!drag) return; drag = null; self.classList.remove('drag');
+  const cx = self.offsetLeft + self.offsetWidth / 2, cy = self.offsetTop + self.offsetHeight / 2;
+  corner = (cy > innerHeight / 2 ? 'b' : 't') + (cx > innerWidth / 2 ? 'r' : 'l');
+  placePip();
+});
+$('remote').addEventListener('click', () => { if (state === 'live') { $('panel').classList.toggle('away'); setTimeout(() => self.classList.contains('pip') && placePip(), 360); } });
+addEventListener('resize', () => { fit(); if (self.classList.contains('pip')) { self.classList.add('drag'); placePip(); requestAnimationFrame(() => self.classList.remove('drag')); } });
+}
+</script>
+</body>
+</html>
